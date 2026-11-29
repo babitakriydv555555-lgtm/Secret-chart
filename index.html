@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp Web Style Multi-Group Chat & Calls</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PeerJS for Audio/Video Calls -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        body {
+            background-color: #0b141a;
+            color: #e9edef;
+            font-family: 'Segoe UI', Helvetica, Arial, sans-serif;
+        }
+        .chat-bg {
+            background-color: #0b141a;
+            background-image: radial-gradient(#222d34 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374248;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+    </style>
+</head>
+<body class="h-screen flex items-center justify-center p-0 md:p-4">
+
+    <!-- Main Container -->
+    <div class="w-full max-w-5xl h-full md:h-[90vh] bg-[#222d34] flex shadow-2xl md:rounded-lg overflow-hidden border border-[#374248]">
+        
+        <!-- Left Sidebar -->
+        <div id="sidebar" class="w-full md:w-1/3 border-r border-[#374248] flex flex-col bg-[#111b21]">
+            <!-- Sidebar Header -->
+            <div class="p-4 bg-[#202c33] flex justify-between items-center border-b border-[#222d34]">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-lg shadow" id="user-avatar">U</div>
+                    <div>
+                        <div class="flex items-center space-x-1">
+                            <span class="font-semibold text-base block leading-tight" id="display-username">User</span>
+                            <span id="admin-badge" class="hidden text-[10px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded">ADMIN</span>
+                        </div>
+                        <span class="text-xs text-emerald-400 font-medium">● Online</span>
+                    </div>
+                </div>
+                <div class="text-[#aebac1] space-x-4 text-lg flex items-center">
+                    <button onclick="openCreateGroupModal()" class="hover:text-emerald-400 transition" title="Create New Group">
+                        <i class="fa-solid fa-plus-circle text-xl"></i>
+                    </button>
+                    <i class="fa-solid fa-users text-xs text-[#8696a0]" title="Multi-user Room"></i>
+                </div>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="p-2 bg-[#111b21] border-b border-[#222d34]">
+                <div class="bg-[#202c33] flex items-center px-3 py-1.5 rounded-lg">
+                    <i class="fa-solid fa-search text-[#8696a0] mr-3"></i>
+                    <input type="text" placeholder="Search or start new chat" class="bg-transparent w-full text-sm outline-none text-[#e9edef] placeholder-[#8696a0]">
+                </div>
+            </div>
+
+            <!-- Chat Rooms List Dynamic -->
+            <div id="rooms-container" class="overflow-y-auto flex-1">
+                <!-- Groups dynamically loaded here -->
+            </div>
+
+            <!-- Credit Footer -->
+            <div class="p-4 text-center select-none bg-[#111b21] border-t border-[#222d34]">
+                <h3 class="text-base font-black text-red-600 tracking-wider uppercase leading-tight drop-shadow-md">
+                    Web designed by Sachin Yadav
+                </h3>
+            </div>
+        </div>
+
+        <!-- Right Chat Window -->
+        <div id="chat-window" class="hidden md:flex flex-1 flex-col chat-bg h-full w-full relative">
+            <!-- Chat Header -->
+            <div class="p-3 bg-[#202c33] flex justify-between items-center border-l border-[#374248] z-10 shadow">
+                <div class="flex items-center space-x-3">
+                    <button onclick="closeChatRoom()" class="md:hidden text-[#8696a0] hover:text-white mr-1 text-lg">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <div id="current-room-icon" class="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold shadow">
+                        <i class="fa-solid fa-users"></i>
+                    </div>
+                    <div>
+                        <h2 id="current-room-title" class="font-semibold text-base">Select a Room</h2>
+                        <span id="current-room-subtitle" class="text-xs text-emerald-400">Loading...</span>
+                    </div>
+                </div>
+                <div class="text-[#aebac1] space-x-3 text-lg flex items-center">
+                    <!-- Audio Call Button -->
+                    <button onclick="startCall('audio')" class="text-emerald-400 hover:text-emerald-300 p-2 bg-[#2a3942] rounded-lg border border-[#374248] transition" title="Start Audio Call">
+                        <i class="fa-solid fa-phone text-sm"></i>
+                    </button>
+                    <!-- Video Call Button -->
+                    <button onclick="startCall('video')" class="text-emerald-400 hover:text-emerald-300 p-2 bg-[#2a3942] rounded-lg border border-[#374248] transition" title="Start Video Call">
+                        <i class="fa-solid fa-video text-sm"></i>
+                    </button>
+                    <!-- Change Password Button -->
+                    <button id="change-pass-btn" onclick="openChangePasswordModal()" class="hidden text-amber-400 hover:text-amber-300 text-xs bg-amber-600/20 px-2.5 py-1.5 rounded-lg border border-amber-600/30 flex items-center space-x-1.5 transition" title="Change Password">
+                        <i class="fa-solid fa-key"></i>
+                        <span class="font-semibold hidden sm:inline">Password</span>
+                    </button>
+                    <!-- Group Settings -->
+                    <button onclick="openGroupSettingsModal()" class="text-[#8696a0] hover:text-white p-2 bg-[#2a3942] rounded-lg border border-[#374248] transition" title="Group Settings">
+                        <i class="fa-solid fa-gear text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Messages Container -->
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 flex flex-col">
+                <!-- Messages populate here -->
+            </div>
+
+            <!-- Attachment Preview Bar -->
+            <div id="media-preview-container" class="hidden px-4 py-2 bg-[#1f2c34] border-t border-[#2a3942] flex items-center justify-between">
+                <div class="flex items-center space-x-3 overflow-hidden">
+                    <div id="preview-media-holder" class="w-12 h-12 rounded bg-[#111b21] overflow-hidden flex items-center justify-center border border-[#374248]"></div>
+                    <span id="preview-filename" class="text-xs text-[#aebac1] truncate"></span>
+                </div>
+                <button onclick="cancelMediaUpload()" class="text-[#8696a0] hover:text-red-400 px-2 py-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Sticker / Emoji Picker Drawer -->
+            <div id="picker-drawer" class="hidden bg-[#111b21] border-t border-[#2a3942] p-3 max-h-48 overflow-y-auto z-20">
+                <div class="flex border-b border-[#2a3942] mb-2 text-sm font-semibold text-[#8696a0]">
+                    <button id="tab-emoji-btn" onclick="switchPickerTab('emojis')" class="pb-1 px-3 border-b-2 border-emerald-500 text-emerald-400">Emojis</button>
+                    <button id="tab-sticker-btn" onclick="switchPickerTab('stickers')" class="pb-1 px-3 border-b-2 border-transparent">Stickers</button>
+                </div>
+                <div id="emoji-grid" class="grid grid-cols-8 gap-2 text-2xl text-center cursor-pointer select-none">
+                    <span onclick="addEmoji('😀')">😀</span><span onclick="addEmoji('😂')">😂</span><span onclick="addEmoji('😍')">😍</span><span onclick="addEmoji('😎')">😎</span>
+                    <span onclick="addEmoji('😭')">😭</span><span onclick="addEmoji('🔥')">🔥</span><span onclick="addEmoji('👍')">👍</span><span onclick="addEmoji('❤️')">❤️</span>
+                    <span onclick="addEmoji('🎉')">🎉</span><span onclick="addEmoji('🙏')">🙏</span><span onclick="addEmoji('✨')">✨</span><span onclick="addEmoji('🤔')">🤔</span>
+                    <span onclick="addEmoji('🥳')">🥳</span><span onclick="addEmoji('😴')">😴</span><span onclick="addEmoji('💯')">💯</span><span onclick="addEmoji('💩')">💩</span>
+                </div>
+                <div id="sticker-grid" class="hidden grid grid-cols-4 gap-3">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Happy" onclick="sendSticker(this.src)" class="w-16 h-16 mx-auto cursor-pointer hover:scale-110 transition bg-[#202c33] p-1 rounded-lg">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Love" onclick="sendSticker(this.src)" class="w-16 h-16 mx-auto cursor-pointer hover:scale-110 transition bg-[#202c33] p-1 rounded-lg">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Cool" onclick="sendSticker(this.src)" class="w-16 h-16 mx-auto cursor-pointer hover:scale-110 transition bg-[#202c33] p-1 rounded-lg">
+                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Angry" onclick="sendSticker(this.src)" class="w-16 h-16 mx-auto cursor-pointer hover:scale-110 transition bg-[#202c33] p-1 rounded-lg">
+                </div>
+            </div>
+
+            <!-- Message Input Footer -->
+            <div class="p-3 bg-[#202c33] flex items-center space-x-2 border-t border-[#374248] z-10 shadow-md">
+                <!-- Send Button on the Left -->
+                <button onclick="sendMessage()" class="bg-emerald-600 hover:bg-emerald-500 text-white w-10 h-10 rounded-lg flex items-center justify-center transition shadow shrink-0" title="Send Message">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+
+                <input type="text" id="message-input" placeholder="Type a message..." 
+                    class="flex-1 bg-[#2a3942] text-[#e9edef] placeholder-[#8696a0] px-4 py-2.5 rounded-lg outline-none text-sm"
+                    onkeypress="handleKeyPress(event)">
+
+                <i class="fa-solid fa-paperclip text-[#8696a0] hover:text-white text-xl cursor-pointer p-1" onclick="document.getElementById('file-input').click()" title="Attach Photo/Video"></i>
+                <i class="fa-regular fa-face-smile text-[#8696a0] hover:text-white text-xl cursor-pointer p-1" onclick="togglePickerDrawer()" title="Emoji & Stickers"></i>
+
+                <input type="file" id="file-input" accept="image/*,video/*" class="hidden" onchange="handleFileSelect(event)">
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Incoming Call Ringing Popup -->
+    <div id="incoming-call-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#202c33] border border-[#374248] rounded-2xl p-6 w-full max-w-sm text-center shadow-2xl space-y-4 animate-bounce">
+            <div class="w-20 h-20 rounded-full bg-emerald-600 mx-auto flex items-center justify-center text-white text-3xl shadow-lg">
+                <i class="fa-solid fa-phone-volume"></i>
+            </div>
+            <div>
+                <h3 id="incoming-caller-text" class="text-lg font-bold text-white">Incoming Call...</h3>
+                <p class="text-xs text-[#8696a0] mt-1">Group Call Request</p>
+            </div>
+            <div class="flex justify-center space-x-6 pt-2">
+                <button onclick="rejectIncomingCall()" class="w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center text-xl shadow hover:bg-red-500 transition">
+                    <i class="fa-solid fa-phone-slash"></i>
+                </button>
+                <button onclick="acceptIncomingCall()" class="w-14 h-14 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xl shadow hover:bg-emerald-500 transition">
+                    <i class="fa-solid fa-phone"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Call Interface Modal -->
+    <div id="call-modal" class="hidden fixed inset-0 bg-[#0b141a]/95 flex flex-col items-center justify-between z-50 p-6">
+        <div class="flex flex-col items-center space-y-2 mt-6">
+            <div id="call-avatar" class="w-20 h-20 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-3xl shadow-2xl">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <h2 id="call-room-title" class="text-xl font-bold text-white">Group Call</h2>
+            <p id="call-status" class="text-sm text-emerald-400 font-medium">Connected ● Live</p>
+        </div>
+
+        <!-- Video Streams Grid -->
+        <div id="video-container" class="hidden w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-4 h-[60vh] p-2">
+            <div class="bg-[#111b21] rounded-2xl overflow-hidden relative border border-[#374248] shadow-2xl flex items-center justify-center h-full">
+                <video id="local-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <span class="absolute bottom-3 left-3 bg-black/60 px-3 py-1 rounded-lg text-xs text-white">You</span>
+            </div>
+            <div class="bg-[#111b21] rounded-2xl overflow-hidden relative border border-[#374248] shadow-2xl flex items-center justify-center h-full">
+                <video id="remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+                <span id="remote-name" class="absolute bottom-3 left-3 bg-black/60 px-3 py-1 rounded-lg text-xs text-white">Remote User</span>
+            </div>
+        </div>
+
+        <!-- Audio element for remote connection -->
+        <audio id="remote-audio" autoplay></audio>
+
+        <!-- Call Action Controls -->
+        <div class="flex items-center space-x-6 mb-4">
+            <button onclick="toggleMute()" id="mute-btn" class="w-14 h-14 rounded-full bg-[#2a3942] text-white hover:bg-[#374248] flex items-center justify-center text-xl transition shadow-lg" title="Mute Mic">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+            <button onclick="endCall()" class="w-16 h-16 rounded-full bg-red-600 text-white hover:bg-red-500 flex items-center justify-center text-2xl transition shadow-2xl" title="End Call">
+                <i class="fa-solid fa-phone-slash"></i>
+            </button>
+            <button onclick="toggleVideo()" id="video-btn" class="w-14 h-14 rounded-full bg-[#2a3942] text-white hover:bg-[#374248] flex items-center justify-center text-xl transition shadow-lg" title="Toggle Camera">
+                <i class="fa-solid fa-video"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Create Group Modal Popup -->
+    <div id="create-group-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#202c33] border border-[#374248] rounded-xl w-full max-w-md p-5 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-[#374248] pb-3">
+                <h3 class="font-bold text-lg text-emerald-400"><i class="fa-solid fa-users-gear mr-2"></i>नया ग्रुप बनाएं</h3>
+                <button onclick="closeCreateGroupModal()" class="text-[#8696a0] hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs text-[#8696a0] font-semibold block mb-1">ग्रुप का नाम (Group Name)</label>
+                    <input type="text" id="new-group-name" placeholder="उदा: Gamers Club" class="w-full bg-[#111b21] border border-[#374248] rounded-lg px-3 py-2 text-sm text-[#e9edef] outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="text-xs text-[#8696a0] font-semibold block mb-1">प्रकार (Type)</label>
+                    <select id="new-group-type" onchange="togglePasswordInput(this.value)" class="w-full bg-[#111b21] border border-[#374248] rounded-lg px-3 py-2 text-sm text-[#e9edef] outline-none">
+                        <option value="public">🌐 Public (खुला ग्रुप)</option>
+                        <option value="private">🔒 Private (पासवर्ड सुरक्षित)</option>
+                    </select>
+                </div>
+                <div id="password-field-container" class="hidden">
+                    <label class="text-xs text-[#8696a0] font-semibold block mb-1">पासवर्ड दर्ज करें (Set Password)</label>
+                    <input type="password" id="new-group-password" placeholder="ग्रुप पासवर्ड बनाएं" class="w-full bg-[#111b21] border border-[#374248] rounded-lg px-3 py-2 text-sm text-[#e9edef] outline-none focus:border-amber-500">
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3 pt-2">
+                <button onclick="closeCreateGroupModal()" class="px-4 py-2 rounded-lg text-sm bg-[#111b21] text-[#8696a0] hover:text-white">रद्द करें</button>
+                <button onclick="submitNewGroup()" class="px-5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow">ग्रुप बनाएं</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Password Modal Popup -->
+    <div id="change-password-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#202c33] border border-[#374248] rounded-xl w-full max-w-md p-5 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-[#374248] pb-3">
+                <h3 class="font-bold text-lg text-amber-400"><i class="fa-solid fa-key mr-2"></i>ग्रुप पासवर्ड बदलें</h3>
+                <button onclick="closeChangePasswordModal()" class="text-[#8696a0] hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs text-[#8696a0] font-semibold block mb-1">नया पासवर्ड दर्ज करें (New Password)</label>
+                    <input type="password" id="update-group-password" placeholder="नया पासवर्ड टाइप करें" class="w-full bg-[#111b21] border border-[#374248] rounded-lg px-3 py-2 text-sm text-[#e9edef] outline-none focus:border-amber-500">
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3 pt-2">
+                <button onclick="closeChangePasswordModal()" class="px-4 py-2 rounded-lg text-sm bg-[#111b21] text-[#8696a0] hover:text-white">रद्द करें</button>
+                <button onclick="submitNewPassword()" class="px-5 py-2 rounded-lg text-sm font-semibold bg-amber-600 hover:bg-amber-500 text-white shadow">पासवर्ड बदलें</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Group Settings Modal Popup (Rename & Delete) -->
+    <div id="group-settings-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#202c33] border border-[#374248] rounded-xl w-full max-w-md p-5 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-[#374248] pb-3">
+                <h3 class="font-bold text-lg text-emerald-400"><i class="fa-solid fa-gear mr-2"></i>ग्रुप सेटिंग्स (Group Settings)</h3>
+                <button onclick="closeGroupSettingsModal()" class="text-[#8696a0] hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-xs text-[#8696a0] font-semibold block mb-1">ग्रुप का नया नाम (Rename Group)</label>
+                    <div class="flex space-x-2">
+                        <input type="text" id="rename-group-input" placeholder="नया नाम दर्ज करें" class="w-full bg-[#111b21] border border-[#374248] rounded-lg px-3 py-2 text-sm text-[#e9edef] outline-none focus:border-emerald-500">
+                        <button onclick="submitRenameGroup()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-semibold shrink-0">अपडेट</button>
+                    </div>
+                </div>
+                <div id="danger-zone-section" class="border-t border-[#374248] pt-3">
+                    <label class="text-xs text-red-400 font-semibold block mb-1">खतरनाक क्षेत्र (Danger Zone)</label>
+                    <button onclick="deleteCurrentGroup()" class="w-full bg-red-600/20 hover:bg-red-600 text-red-400 hover:text-white border border-red-600/30 transition py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>इस ग्रुप को डिलीट करें (Delete Group)</span>
+                    </button>
+                </div>
+            </div>
+            <div class="flex justify-end pt-2">
+                <button onclick="closeGroupSettingsModal()" class="px-4 py-2 rounded-lg text-sm bg-[#111b21] text-[#8696a0] hover:text-white">बंद करें</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & PeerJS Integration (Modular v10) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, push, set, update, remove, onChildAdded, off, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDU-4JJFpzO4iO9CWM65R1BOOX2joufEgw",
+            authDomain: "sachin-98042.firebaseapp.com",
+            projectId: "sachin-98042",
+            storageBucket: "sachin-98042.firebasestorage.app",
+            messagingSenderId: "378864333762",
+            appId: "1:378864333762:web:e80395e5255b8b355e9c5b",
+            measurementId: "G-JDNKRJDFTP",
+            databaseURL: "https://sachin-98042-default-rtdb.asia-southeast1.firebasedatabase.app/"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // User Login & Admin Password Check
+        let username = prompt("ग्रुप चैट में अपना नाम दर्ज करें:") || "User_" + Math.floor(Math.random() * 1000);
+        username = username.trim();
+
+        let isAdmin = false;
+        const lowerName = username.toLowerCase();
+        
+        if (lowerName.includes('sachinyadav9') || lowerName.includes('sachin9') || lowerName.includes('sachin')) {
+            const adminPass = prompt("🛡️ Admin सुरक्षा: कृपया Admin पासवर्ड दर्ज करें:");
+            if (adminPass === "9765886324") {
+                isAdmin = true;
+            } else {
+                alert("❌ गलत Admin पासवर्ड! आप एक सामान्य यूज़र के रूप में प्रवेश कर रहे हैं।");
+                username = "Guest_" + Math.floor(Math.random() * 1000);
+            }
+        }
+
+        document.getElementById('display-username').innerText = username;
+        document.getElementById('user-avatar').innerText = username.charAt(0).toUpperCase();
+
+        if (isAdmin) {
+            document.getElementById('admin-badge').classList.remove('hidden');
+        }
+
+        let roomsData = {};
+        let activeRoomKey = null;
+        let currentMessagesRef = null;
+        let messageElements = {};
+        let pendingMedia = null;
+
+        const peerId = "user_" + Math.random().toString(36).substring(2, 9) + "_" + Date.now();
+        const peer = new Peer(peerId);
+        let activePeerCall = null;
+        let localStream = null;
+        let isMuted = false;
+        let isVideoOff = false;
+        let incomingCallData = null;
+
+        peer.on('call', (call) => {
+            incomingCallData = call;
+            document.getElementById('incoming-caller-text').innerText = `${call.metadata?.callerName || 'Someone'} is calling...`;
+            document.getElementById('incoming-call-modal').classList.remove('hidden');
+        });
+
+        const roomsRef = ref(db, 'custom_chat_rooms');
+        
+        onValue(roomsRef, (snapshot) => {
+            const data = snapshot.val();
+            const roomsContainer = document.getElementById('rooms-container');
+            roomsContainer.innerHTML = '';
+
+            // Ensure "World wide chart" exists permanently unless deleted by Admin
+            if (!data) {
+                const defaultRooms = {
+                    world_wide_chart: {
+                        title: "World wide chart",
+                        subtitle: "Global Open Group • Admin Protected",
+                        protected: false,
+                        adminOnlyDelete: true
+                    }
+                };
+                set(roomsRef, defaultRooms);
+                return;
+            }
+
+            roomsData = data;
+
+            Object.keys(data).forEach((roomKey) => {
+                const room = data[roomKey];
+                const isProtected = room.protected;
+                const activeStyle = activeRoomKey === roomKey ? 'bg-[#2a3942]' : '';
+
+                const roomElem = document.createElement('div');
+                roomElem.id = `room-item-${roomKey}`;
+                roomElem.onclick = () => window.switchRoom(roomKey);
+                roomElem.className = `flex items-center px-4 py-3 hover:bg-[#202c33] cursor-pointer border-b border-[#222d34] transition ${activeStyle}`;
+
+                roomElem.innerHTML = `
+                    <div class="w-12 h-12 rounded-full ${isProtected ? 'bg-amber-600' : 'bg-emerald-500'} flex items-center justify-center text-white font-bold text-xl mr-3 shadow shrink-0">
+                        <i class="fa-solid ${room.adminOnlyDelete ? 'fa-globe' : (isProtected ? 'fa-lock' : 'fa-users')}"></i>
+                    </div>
+                    <div class="flex-1 overflow-hidden">
+                        <div class="flex justify-between items-center">
+                            <span class="font-semibold text-base truncate">${escapeHtml(room.title)}</span>
+                            <span class="text-[10px] ${isProtected ? 'bg-amber-600/30 text-amber-400' : 'bg-emerald-600/30 text-emerald-400'} font-medium px-1.5 py-0.5 rounded flex items-center">
+                                ${isProtected ? '<i class="fa-solid fa-key text-[9px] mr-1"></i>Protected' : 'Public'}
+                            </span>
+                        </div>
+                        <p class="text-sm text-[#8696a0] truncate">${escapeHtml(room.subtitle || 'Tap to enter...')}</p>
+                    </div>
+                `;
+                roomsContainer.appendChild(roomElem);
+            });
+
+            if (activeRoomKey && !data[activeRoomKey]) {
+                const keys = Object.keys(data);
+                if (keys.length > 0) {
+                    window.switchRoom(keys[0]);
+                } else {
+                    activeRoomKey = null;
+                    document.getElementById('chat-messages').innerHTML = '';
+                    document.getElementById('current-room-title').innerText = "No Rooms Available";
+                }
+            } else if (!activeRoomKey && Object.keys(data).length > 0) {
+                window.switchRoom(Object.keys(data)[0]);
+            }
+        });
+
+        // Media Attachment Handling (Photos & Videos)
+        window.handleFileSelect = function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Limit size to ~4MB for Realtime Database Base64 safety
+            if (file.size > 4 * 1024 * 1024) {
+                alert("फ़ाइल का साइज़ 4MB से कम होना चाहिए!");
+                event.target.value = "";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const isVideo = file.type.startsWith('video/');
+                pendingMedia = {
+                    type: isVideo ? 'video' : 'image',
+                    dataUrl: e.target.result,
+                    name: file.name
+                };
+
+                const previewHolder = document.getElementById('preview-media-holder');
+                if (isVideo) {
+                    previewHolder.innerHTML = `<i class="fa-solid fa-video text-emerald-400 text-xl"></i>`;
+                } else {
+                    previewHolder.innerHTML = `<img src="${e.target.result}" class="w-full h-full object-cover">`;
+                }
+
+                document.getElementById('preview-filename').innerText = file.name;
+                document.getElementById('media-preview-container').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+            event.target.value = "";
+        };
+
+        window.cancelMediaUpload = function() {
+            pendingMedia = null;
+            document.getElementById('media-preview-container').classList.add('hidden');
+            document.getElementById('preview-media-holder').innerHTML = '';
+        };
+
+        // Download Media (Photo / Video) Function
+        window.downloadMedia = function(dataUrl, type, senderName) {
+            try {
+                const link = document.createElement('a');
+                link.href = dataUrl;
+                
+                // Extract exact extension from DataURL (e.g., png, jpeg, mp4, webm)
+                let ext = type === 'video' ? 'mp4' : 'png';
+                const mimeMatch = dataUrl.match(/^data:([^;]+);/);
+                if (mimeMatch && mimeMatch[1]) {
+                    const subType = mimeMatch[1].split('/')[1];
+                    if (subType) ext = subType.replace('+xml', '');
+                }
+
+                const cleanSender = (senderName || 'chat').replace(/[^a-zA-Z0-9_-]/g, '_');
+                link.download = `${cleanSender}_${Date.now()}.${ext}`;
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } catch (err) {
+                console.error("Download error:", err);
+                alert("फ़ाइल डाउनलोड करने में समस्या हुई!");
+            }
+        };
+
+        // Emoji & Sticker Picker Functions
+        window.togglePickerDrawer = function() {
+            document.getElementById('picker-drawer').classList.toggle('hidden');
+        };
+
+        window.switchPickerTab = function(tab) {
+            const emojiGrid = document.getElementById('emoji-grid');
+            const stickerGrid = document.getElementById('sticker-grid');
+            const tabEmoji = document.getElementById('tab-emoji-btn');
+            const tabSticker = document.getElementById('tab-sticker-btn');
+
+            if (tab === 'emojis') {
+                emojiGrid.classList.remove('hidden');
+                stickerGrid.classList.add('hidden');
+                tabEmoji.className = "pb-1 px-3 border-b-2 border-emerald-500 text-emerald-400";
+                tabSticker.className = "pb-1 px-3 border-b-2 border-transparent";
+            } else {
+                emojiGrid.classList.add('hidden');
+                stickerGrid.classList.remove('hidden');
+                tabSticker.className = "pb-1 px-3 border-b-2 border-emerald-500 text-emerald-400";
+                tabEmoji.className = "pb-1 px-3 border-b-2 border-transparent";
+            }
+        };
+
+        window.addEmoji = function(emoji) {
+            const input = document.getElementById('message-input');
+            input.value += emoji;
+            input.focus();
+        };
+
+        window.sendSticker = function(stickerUrl) {
+            if (!currentMessagesRef) return;
+            set(push(currentMessagesRef), {
+                username: username,
+                stickerUrl: stickerUrl,
+                timestamp: Date.now()
+            });
+            document.getElementById('picker-drawer').classList.add('hidden');
+        };
+
+        // Calls Logic
+        window.startCall = async function(type) {
+            if (!activeRoomKey || !roomsData[activeRoomKey]) return;
+            const room = roomsData[activeRoomKey];
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: type === 'video'
+                });
+
+                if (type === 'video') {
+                    document.getElementById('video-container').classList.remove('hidden');
+                    document.getElementById('local-video').srcObject = localStream;
+                } else {
+                    document.getElementById('video-container').classList.add('hidden');
+                }
+
+                document.getElementById('call-room-title').innerText = room.title;
+                document.getElementById('call-modal').classList.remove('hidden');
+
+                const newMessageRef = push(currentMessagesRef);
+                set(newMessageRef, {
+                    username: username,
+                    text: `📞 Started a ${type === 'video' ? 'Video' : 'Audio'} Call`,
+                    callPeerId: peerId,
+                    callType: type,
+                    timestamp: Date.now()
+                });
+
+            } catch (err) {
+                console.error(err);
+                alert("माइक्रोफ़ोन या कैमरा एक्सेस करने की अनुमति दें!");
+            }
+        }
+
+        window.acceptIncomingCall = async function() {
+            document.getElementById('incoming-call-modal').classList.add('hidden');
+            if (!incomingCallData) return;
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: incomingCallData.metadata?.callType === 'video'
+                });
+
+                if (incomingCallData.metadata?.callType === 'video') {
+                    document.getElementById('video-container').classList.remove('hidden');
+                    document.getElementById('local-video').srcObject = localStream;
+                } else {
+                    document.getElementById('video-container').classList.add('hidden');
+                }
+
+                incomingCallData.answer(localStream);
+                activePeerCall = incomingCallData;
+
+                activePeerCall.on('stream', (remoteStream) => {
+                    if (incomingCallData.metadata?.callType === 'video') {
+                        document.getElementById('remote-video').srcObject = remoteStream;
+                    } else {
+                        document.getElementById('remote-audio').srcObject = remoteStream;
+                    }
+                });
+
+                document.getElementById('call-modal').classList.remove('hidden');
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        window.rejectIncomingCall = function() {
+            document.getElementById('incoming-call-modal').classList.add('hidden');
+            incomingCallData = null;
+        }
+
+        window.endCall = function() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            if (activePeerCall) {
+                activePeerCall.close();
+                activePeerCall = null;
+            }
+            document.getElementById('video-container').classList.add('hidden');
+            document.getElementById('call-modal').classList.add('hidden');
+            isMuted = false;
+            isVideoOff = false;
+        }
+
+        window.toggleMute = function() {
+            if (!localStream) return;
+            const track = localStream.getAudioTracks()[0];
+            if (track) {
+                isMuted = !isMuted;
+                track.enabled = !isMuted;
+                const btn = document.getElementById('mute-btn');
+                btn.className = `w-14 h-14 rounded-full ${isMuted ? 'bg-red-600' : 'bg-[#2a3942]'} text-white flex items-center justify-center text-xl shadow-lg`;
+                btn.innerHTML = `<i class="fa-solid ${isMuted ? 'fa-microphone-slash' : 'fa-microphone'}"></i>`;
+            }
+        }
+
+        window.toggleVideo = function() {
+            if (!localStream) return;
+            const track = localStream.getVideoTracks()[0];
+            if (track) {
+                isVideoOff = !isVideoOff;
+                track.enabled = !isVideoOff;
+                const btn = document.getElementById('video-btn');
+                btn.className = `w-14 h-14 rounded-full ${isVideoOff ? 'bg-red-600' : 'bg-[#2a3942]'} text-white flex items-center justify-center text-xl shadow-lg`;
+                btn.innerHTML = `<i class="fa-solid ${isVideoOff ? 'fa-video-slash' : 'fa-video'}"></i>`;
+            }
+        }
+
+        // Group Modals & Permissions
+        window.openCreateGroupModal = () => document.getElementById('create-group-modal').classList.remove('hidden');
+        window.closeCreateGroupModal = () => document.getElementById('create-group-modal').classList.add('hidden');
+        window.togglePasswordInput = (val) => {
+            if (val === 'private') document.getElementById('password-field-container').classList.remove('hidden');
+            else document.getElementById('password-field-container').classList.add('hidden');
+        }
+
+        window.submitNewGroup = function() {
+            const title = document.getElementById('new-group-name').value.trim();
+            const type = document.getElementById('new-group-type').value;
+            const password = document.getElementById('new-group-password').value.trim();
+            if (!title) return alert("ग्रुप का नाम दर्ज करें!");
+            if (type === 'private' && !password) return alert("पासवर्ड सेट करें!");
+
+            const newRoomRef = push(ref(db, 'custom_chat_rooms'));
+            set(newRoomRef, {
+                title: title,
+                subtitle: type === 'private' ? 'Password Protected' : 'Open Group',
+                protected: type === 'private',
+                password: password,
+                createdBy: username,
+                adminOnlyDelete: false
+            }).then(() => {
+                document.getElementById('new-group-name').value = '';
+                document.getElementById('new-group-password').value = '';
+                closeCreateGroupModal();
+                window.switchRoom(newRoomRef.key);
+            });
+        }
+
+        window.openChangePasswordModal = () => document.getElementById('change-password-modal').classList.remove('hidden');
+        window.closeChangePasswordModal = () => document.getElementById('change-password-modal').classList.add('hidden');
+        window.submitNewPassword = function() {
+            const newPass = document.getElementById('update-group-password').value.trim();
+            if (!newPass) return alert("नया पासवर्ड दर्ज करें!");
+            update(ref(db, `custom_chat_rooms/${activeRoomKey}`), { password: newPass }).then(() => {
+                alert("पासवर्ड अपडेट हो गया!");
+                closeChangePasswordModal();
+            });
+        }
+
+        window.openGroupSettingsModal = function() {
+            if (!activeRoomKey || !roomsData[activeRoomKey]) return;
+            const room = roomsData[activeRoomKey];
+            document.getElementById('rename-group-input').value = room.title;
+
+            // Hide delete option for non-admins if the group is "World wide chart" (adminOnlyDelete)
+            const dangerZone = document.getElementById('danger-zone-section');
+            if ((room.adminOnlyDelete || room.title.toLowerCase() === 'world wide chart') && !isAdmin) {
+                dangerZone.classList.add('hidden');
+            } else {
+                dangerZone.classList.remove('hidden');
+            }
+
+            document.getElementById('group-settings-modal').classList.remove('hidden');
+        }
+        window.closeGroupSettingsModal = () => document.getElementById('group-settings-modal').classList.add('hidden');
+
+        window.submitRenameGroup = function() {
+            const room = roomsData[activeRoomKey];
+            if ((room.adminOnlyDelete || room.title.toLowerCase() === 'world wide chart') && !isAdmin) {
+                return alert("सिर्फ़ Admin ही इस ग्रुप का नाम बदल सकते हैं!");
+            }
+            const newName = document.getElementById('rename-group-input').value.trim();
+            if (!newName) return;
+            update(ref(db, `custom_chat_rooms/${activeRoomKey}`), { title: newName }).then(() => {
+                alert("नाम बदल दिया गया है!");
+                closeGroupSettingsModal();
+            });
+        }
+
+        window.deleteCurrentGroup = function() {
+            const room = roomsData[activeRoomKey];
+            if ((room.adminOnlyDelete || room.title.toLowerCase() === 'world wide chart') && !isAdmin) {
+                return alert("⛔ अनुमति नहीं है! 'World wide chart' ग्रुप को सिर्फ़ Admin ही डिलीट कर सकते हैं।");
+            }
+            if (confirm("क्या आप इस ग्रुप को डिलीट करना चाहते हैं?")) {
+                remove(ref(db, `custom_chat_rooms/${activeRoomKey}`));
+                remove(ref(db, `room_messages/${activeRoomKey}`));
+                closeGroupSettingsModal();
+            }
+        }
+
+        window.switchRoom = function(roomKey) {
+            const room = roomsData[roomKey];
+            if (!room) return;
+
+            if (room.protected && !isAdmin) {
+                const passInput = prompt(`🔒 "${room.title}" का पासवर्ड दर्ज करें:`);
+                if (passInput !== room.password) return alert("गलत पासवर्ड!");
+            }
+
+            if (currentMessagesRef) off(currentMessagesRef);
+            activeRoomKey = roomKey;
+
+            Object.keys(roomsData).forEach(k => {
+                const elem = document.getElementById(`room-item-${k}`);
+                if (elem) elem.className = `flex items-center px-4 py-3 hover:bg-[#202c33] cursor-pointer border-b border-[#222d34] transition ${k === roomKey ? 'bg-[#2a3942]' : ''}`;
+            });
+
+            document.getElementById('current-room-title').innerText = room.title;
+            document.getElementById('current-room-subtitle').innerText = room.subtitle;
+            document.getElementById('change-pass-btn').classList.toggle('hidden', !room.protected);
+
+            document.getElementById('chat-messages').innerHTML = '';
+            messageElements = {};
+            currentMessagesRef = ref(db, `room_messages/${roomKey}`);
+            listenToRoom(currentMessagesRef);
+
+            if (window.innerWidth < 768) {
+                document.getElementById('sidebar').classList.add('hidden');
+                const chatWindow = document.getElementById('chat-window');
+                chatWindow.classList.remove('hidden');
+                chatWindow.classList.add('flex');
+            }
+        };
+
+        window.closeChatRoom = function() {
+            if (window.innerWidth < 768) {
+                document.getElementById('chat-window').classList.add('hidden');
+                document.getElementById('sidebar').classList.remove('hidden');
+            }
+        }
+
+        function listenToRoom(roomRef) {
+            const chatContainer = document.getElementById('chat-messages');
+
+            onChildAdded(roomRef, (data) => {
+                const msgId = data.key;
+                const msg = data.val();
+                const isMe = msg.username === username;
+
+                const messageDiv = document.createElement('div');
+                messageDiv.id = `msg-${msgId}`;
+                messageDiv.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+                let mediaHtml = '';
+                if (msg.mediaUrl) {
+                    const safeSender = escapeHtml(msg.username).replace(/'/g, "\\'");
+                    const downloadBtn = `
+                        <button onclick="downloadMedia('${msg.mediaUrl}', '${msg.mediaType}', '${safeSender}')" 
+                            class="absolute top-2 right-2 bg-black/75 hover:bg-emerald-600 text-white w-8 h-8 rounded-full flex items-center justify-center shadow-lg transition z-10 border border-white/20" 
+                            title="Download ${msg.mediaType === 'video' ? 'Video' : 'Photo'}">
+                            <i class="fa-solid fa-download text-xs"></i>
+                        </button>
+                    `;
+
+                    if (msg.mediaType === 'video') {
+                        mediaHtml = `
+                            <div class="relative mb-1.5">
+                                <video src="${msg.mediaUrl}" controls class="max-w-full max-h-64 rounded-lg border border-[#374248]"></video>
+                                ${downloadBtn}
+                            </div>
+                        `;
+                    } else {
+                        mediaHtml = `
+                            <div class="relative mb-1.5">
+                                <img src="${msg.mediaUrl}" class="max-w-full max-h-64 rounded-lg object-contain border border-[#374248]">
+                                ${downloadBtn}
+                            </div>
+                        `;
+                    }
+                } else if (msg.stickerUrl) {
+                    mediaHtml = `<img src="${msg.stickerUrl}" class="w-24 h-24 object-contain mb-1">`;
+                }
+
+                let textHtml = msg.text ? `<div>${escapeHtml(msg.text)}</div>` : '';
+                if (msg.callPeerId && !isMe) {
+                    textHtml += ` <button onclick="joinPeerCall('${msg.callPeerId}', '${msg.callType}')" class="bg-emerald-600 text-white px-3 py-1 rounded-lg text-xs font-semibold mt-1 ml-2 inline-flex items-center space-x-1"><i class="fa-solid fa-phone mr-1"></i>Join Call</button>`;
+                }
+
+                messageDiv.innerHTML = `
+                    <div class="max-w-[75%] rounded-lg px-3 py-2 text-sm shadow ${isMe ? 'bg-[#005c4b]' : 'bg-[#202c33]'} text-[#e9edef]">
+                        ${!isMe ? `<div class="text-xs font-bold text-emerald-400 mb-0.5">${escapeHtml(msg.username)}</div>` : ''}
+                        ${mediaHtml}
+                        ${textHtml}
+                        <div class="text-[10px] text-[#8696a0] text-right mt-1">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                    </div>
+                `;
+                chatContainer.appendChild(messageDiv);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+                messageElements[msgId] = messageDiv;
+            });
+        }
+
+        window.joinPeerCall = async function(targetPeerId, type) {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: type === 'video'
+                });
+
+                if (type === 'video') {
+                    document.getElementById('video-container').classList.remove('hidden');
+                    document.getElementById('local-video').srcObject = localStream;
+                } else {
+                    document.getElementById('video-container').classList.add('hidden');
+                }
+
+                const call = peer.call(targetPeerId, localStream, { metadata: { callerName: username, callType: type } });
+                activePeerCall = call;
+
+                call.on('stream', (remoteStream) => {
+                    if (type === 'video') {
+                        document.getElementById('remote-video').srcObject = remoteStream;
+                    } else {
+                        document.getElementById('remote-audio').srcObject = remoteStream;
+                    }
+                });
+
+                document.getElementById('call-modal').classList.remove('hidden');
+            } catch (err) {
+                console.error(err);
+                alert("कॉल कनेक्ट करने में त्रुटि हुई!");
+            }
+        }
+
+        window.sendMessage = function() {
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+
+            if (text === "" && !pendingMedia) return;
+
+            const payload = {
+                username: username,
+                timestamp: Date.now()
+            };
+
+            if (text !== "") payload.text = text;
+            if (pendingMedia) {
+                payload.mediaUrl = pendingMedia.dataUrl;
+                payload.mediaType = pendingMedia.type;
+            }
+
+            set(push(currentMessagesRef), payload);
+            
+            input.value = "";
+            cancelMediaUpload();
+            document.getElementById('picker-drawer').classList.add('hidden');
+        }
+
+        window.handleKeyPress = (e) => { if (e.key === 'Enter') sendMessage(); }
+        function escapeHtml(text) {
+            if (!text) return '';
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+    </script>
+</body>
+</html>
